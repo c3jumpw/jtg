@@ -2,6 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { rpc, insert, patch, select, json, clean, originAllowed, readJson, UUID_RE, EMAIL_RE, rateLimited, clientIp } from '../lib/core.js';
 import { computeAvailability, pickRep } from '../lib/availability.js';
 import { buildIcs, guestConfirmationEmail, repNotificationEmail, sendEmail, humanTime } from '../lib/emails.js';
+import { inBackground } from '../lib/crm.js';
 
 // Hash the manage-token to store; the raw token only ever lives in the guest's email link.
 const hashToken = (raw) => createHash('sha256').update(raw).digest('hex');
@@ -19,6 +20,8 @@ const NOTIFY_FALLBACK = () => process.env.NOTIFY_TO || '';
  * /api/booking-created endpoint after saving. The CRM does contact resolution
  * (match by email/phone or create a Lead) and logs the booking to that entry.
  * We store the returned entryId on the appointment for cross-reference.
+ * `brand` (F5 or BMS) lets the CRM fill Branch/Sub-Branch and tag the guest
+ * "<BRAND> · Booked call" in Systeme.io.
  * Missing env vars = feature off. All errors are captured, never thrown. */
 
 async function syncToCRM({ apptId, repClickupId, repName, guest, meeting }) {
@@ -44,7 +47,8 @@ async function syncToCRM({ apptId, repClickupId, repName, guest, meeting }) {
       mode: meeting.mode,
       locationText: meeting.locationText
     },
-    bookingSource: 'native',
+    brand: BRAND_DOMAIN().includes('buildmystart') ? 'BMS' : 'F5',
+    bookingSource: `native · ${BRAND_NAME()}`,
     bookingId: apptId
   };
   let ok = false, entryId = null, entryType = null, errorMsg = null;
@@ -236,9 +240,11 @@ async function create(request) {
     try { await patch('booking', 'appointments', `id=eq.${inserted.id}`, { source: { ...(insertRow.source || {}), email_errors: errors } }); } catch {}
   }
 
-  // Fire-and-forget CRM sync: create/match the Lead or Contact in MKC CRM 2.0 and log this booking
-  // against them. Additive — booking is already saved; CRM sync failures are visible but non-fatal.
-  syncToCRM({
+  // CRM sync in the background: create/match the Lead or Contact in MKC CRM 2.0, log this booking
+  // against them and tag them in Systeme.io. Additive — the booking is already saved; failures are
+  // recorded on the appointment, never shown to the guest. inBackground keeps the function alive
+  // after the response so the sync isn't cut off.
+  inBackground(syncToCRM({
     apptId: inserted.id,
     repClickupId: rep.clickup_team_dir_id || null, repName: rep.display_name || person.full_name || 'a specialist',
     guest: { firstName: guestName.split(' ')[0], lastName: guestName.split(' ').slice(1).join(' '), email: guestEmail, phone: guestPhone, company: guestCompany },
@@ -248,7 +254,7 @@ async function create(request) {
       notes: guestNotes || null,
       mode: mt.mode, locationText: insertRow.location_text || null
     }
-  }).catch((e) => console.error('CRM sync scheduling failed for', inserted.id, e.message));
+  }).catch((e) => console.error('CRM sync failed for', inserted.id, e.message)));
 
   return json(200, {
     ok: true, id: inserted.id, manageUrl,

@@ -22,6 +22,9 @@ export const BRANCHES = {
   f5ceo: 'Fortune 5 CEO'
 };
 
+// The CRM's brand code for a branch key (jtg-tools/api/_lib/activities.ts).
+export const crmBrand = (branch) => (branch === 'help' || !branch ? 'JTG' : branch === 'f5ceo' ? 'F5CEO' : String(branch).toUpperCase());
+
 // Branch sites that post to these endpoints: site key → branch key + the site's own address.
 export const SITES = {
   'blanket-label': { branch: 'blk', url: 'https://blanket-label.j-tgroup.com' },

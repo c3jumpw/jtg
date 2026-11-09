@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { select, insert, patch, json, clean, EMAIL_RE, readJson, rateLimited, clientIp, esc } from '../lib/core.js';
 import { sendEmail } from '../lib/emails.js';
+import { recordActivity, splitName } from '../lib/crm.js';
 
 /* /api/brief — the Personal Brand Builder intake (pbb.buildmystart-up.com).
  *
@@ -263,6 +264,31 @@ async function save(request) {
   if (teamErr || youErr) console.error('brief email issue', row.ref, teamErr || '', youErr || '');
   try { await patch('booking', 'brand_briefs', `id=eq.${row.id}`, { email_log: [...(row.email_log || []), ...log] }); }
   catch (e) { console.error('brief email_log write failed', row.ref, e.message); }
+
+  // ClickUp + Systeme.io: "BMS · Brand brief started" for sessions 1-2 and
+  // "BMS · Brand brief complete" at session 3, in the background. Spam-trap
+  // hits stay out of the CRM. The CRM's answer joins the email log.
+  if (!flagged) {
+    const ans = (k) => (row.answers && row.answers[k] && row.answers[k].value) || '';
+    const { firstName, lastName } = splitName(row.name);
+    await recordActivity({
+      ref: `pbb-${row.id}-s${session}`,
+      brand: 'BMS',
+      action: complete ? 'brand_brief_complete' : 'brand_brief_started',
+      person: { email: row.email, firstName, lastName, title: ans('current_title'), website: ans('current_site') },
+      details: [
+        ['Progress', complete ? 'All three sessions complete' : `Session ${session} of 3 saved (${SESSIONS[session]})`],
+        ['Reference', row.ref],
+        ['One-line pitch', ans('q1')]
+      ].filter(([, v]) => v),
+      page: `${PBB_URL()}/brief`
+    }, {
+      onResult: (r, summary) => patch('booking', 'brand_briefs', `id=eq.${row.id}`, {
+        email_log: [...(row.email_log || []), ...log,
+          { session, to: 'crm', ok: summary.ok, error: summary.ok ? null : JSON.stringify(summary), detail: summary.ok ? summary : undefined, at: new Date().toISOString() }]
+      })
+    });
+  }
 
   return json(200, {
     ok: true, ref: row.ref, token, session, complete,

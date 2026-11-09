@@ -1,4 +1,5 @@
 import { select, insert, patch, json, clean, EMAIL_RE, UUID_RE, originAllowed, readJson, rateLimited, clientIp, esc } from '../lib/core.js';
+import { recordActivity, splitName } from '../lib/crm.js';
 import { sendEmail } from '../lib/emails.js';
 
 /* POST /api/inquiry — "none of these times work" / "nobody is bookable yet".
@@ -207,6 +208,27 @@ async function handler(request) {
         { source: { ...(saved.source || {}), email_errors: errs } });
     } catch {}
   }
+
+  // ClickUp + Systeme.io ("<BRAND> · Requested a time"), in the background.
+  // The CRM's answer is kept on the request so a failed sync is visible.
+  const { firstName, lastName } = splitName(guestName);
+  await recordActivity({
+    ref: `inquiry-${saved.id}`,
+    brand: SITE_URL().includes('buildmystart') ? 'BMS' : 'F5',
+    action: 'requested_time',
+    person: { email: guestEmail, phone: guestPhone, firstName, lastName, company: guestCompany },
+    details: [
+      ['Why', REASON_LABEL[reason] || reason],
+      ['Dates', payload.rangeText],
+      ['Time of day', timePrefs.map((t) => PREF_LABEL[t] || t).join(', ')],
+      ['Their timezone', guestTimezone],
+      ['Notes', guestNotes]
+    ].filter(([, v]) => v),
+    page: SITE_URL()
+  }, {
+    onResult: (r, summary) => patch('booking', 'inquiries', `id=eq.${saved.id}`,
+      { source: { ...(saved.source || {}), ...(errs.length ? { email_errors: errs } : {}), crm: summary } })
+  });
 
   return json(200, { ok: true, id: saved.id });
 }

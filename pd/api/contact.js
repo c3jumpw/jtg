@@ -15,6 +15,8 @@
  *   ALLOWED_ORIGINS https://www.wearepartydesigners.com                       optional; extra origins allowed to post
  */
 
+import { recordActivity, splitName } from '../lib/crm.js';
+
 const NEEDS = [
   'Flyers and promo graphics',
   'Teasers',
@@ -231,6 +233,19 @@ async function handler(request) {
   // The acknowledgment is a courtesy; the request already reached the team.
   const ackErr = await sendEmail({ to: email, ...ackEmail(a), replyTo: notifyTo[0], key: `pd-contact-${id}-ack` });
   if (ackErr) console.error('contact: acknowledgment failed', id, ackErr);
+
+  // ClickUp + Systeme.io ("PD · Design request"), in the background.
+  await recordActivity({
+    ref: `pd-contact-${id}`,
+    brand: 'PD',
+    action: 'design_request',
+    person: { email, phone, company, ...splitName(name) },
+    details: [
+      ['Event', eventName], ['Event date', a.eventDateText], ['Needs', needs.join(', ')],
+      ['Turnaround', a.turnaroundText], ['Message', message]
+    ].filter(([, v]) => v),
+    page
+  });
 
   return json(200, { ok: true });
 }

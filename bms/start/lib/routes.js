@@ -7,6 +7,7 @@ import {
   json, clean, rateLimited, clientIp, originAllowed, parseUploadPath, readRows,
   linkExpiry, signLink, verifyLink, ownerEmail, confirmationEmail, sendEmail
 } from './core.js';
+import { recordActivity } from './crm.js';
 
 const guard = (request, env) =>
   originAllowed(request, env) ? null : json(403, { error: 'Not allowed from this site.' });
@@ -143,6 +144,25 @@ export function makeSubmit({ head, env = process.env, fetchImpl = fetch, now = D
       return json(502, { error: 'We couldn’t send that. Nothing was lost on your side. Please try again.' });
     }
     if (errors.length) console.error('email issue', folder, errors.join(' | '));
+
+    // ClickUp + Systeme.io ("F5 · Discovery form" / "BMS · Start form"), in the
+    // background. Keyed on the visit's folder, so a retried submit isn't logged twice.
+    const isF5 = siteUrl.includes('befortune5');
+    await recordActivity({
+      ref: `${isF5 ? 'discovery' : 'start'}-${folder}`,
+      brand: isF5 ? 'F5' : 'BMS',
+      action: isF5 ? 'discovery_form' : 'start_form',
+      person: {
+        email: d.email, phone: d.phone, firstName: d.firstName, lastName: d.lastName,
+        company: d.businessName, title: d.role, website: d.website, location: d.location
+      },
+      details: [
+        ['Business', d.businessName], ['Timeline', d.timeline], ['Prefers', d.contactPref],
+        ['Submission', id], ['Files', files.length ? `${files.length} uploaded` : ''],
+        ...rows.slice(0, 12).map((r) => [r.label, r.value])
+      ].filter(([, v]) => v),
+      page: siteUrl
+    }, { env });
     return json(200, { ok: true, id });
   };
 }

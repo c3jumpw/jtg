@@ -10,8 +10,9 @@
 
 import {
   EMAIL_RE, clean, oneLine, esc, json, preflight, originAllowed, clientIp, rateLimited,
-  readJson, siteFor, notifyList, mailConfigured, fromAs, sendEmail, siteUrl, shell, row, newId
+  readJson, siteFor, notifyList, mailConfigured, fromAs, sendEmail, siteUrl, shell, row, newId, crmBrand
 } from '../lib/mail.js';
+import { recordActivity, splitName } from '../lib/crm.js';
 
 // What a subscriber can ask to hear about. Anything else sent is dropped.
 const INTERESTS = {
@@ -100,6 +101,19 @@ async function handler(request) {
   }
   const confirmErr = await sendEmail({ to: email, ...confirmEmail(a), replyTo: notifyTo[0], key: `jtg-subscribe-${id}-confirm` });
   if (confirmErr) console.error('subscribe: confirmation failed', id, confirmErr);
+
+  // ClickUp + Systeme.io ("<BRANCH> · Updates sign-up"), in the background.
+  await recordActivity({
+    ref: `jtg-subscribe-${id}`,
+    brand: site ? crmBrand(site.branch) : 'JTG',
+    action: 'updates_signup',
+    person: { email, ...splitName(name) },
+    details: [
+      ['List', a.list], ['Interested in', interests.join(', ')],
+      ['Wants to share their story', a.wantsToShare ? 'Yes' : '']
+    ].filter(([, v]) => v),
+    page: a.page
+  });
 
   return json(request, 200, { ok: true });
 }

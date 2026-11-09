@@ -20,8 +20,9 @@
 
 import {
   BRANCHES, EMAIL_RE, clean, oneLine, esc, json, preflight, originAllowed, clientIp, rateLimited,
-  readJson, siteFor, notifyList, mailConfigured, fromAs, sendEmail, siteUrl, shell, row, quote, newId
+  readJson, siteFor, notifyList, mailConfigured, fromAs, sendEmail, siteUrl, shell, row, quote, newId, crmBrand
 } from '../lib/mail.js';
+import { recordActivity, splitName } from '../lib/crm.js';
 
 function notificationEmail(a) {
   const via = a.site ? `<br>Came in through the <strong style="color:#2E3192">${esc(a.site.name)}</strong> site` : '';
@@ -131,6 +132,19 @@ async function handler(request) {
   // The acknowledgment is a courtesy; the inquiry already reached the team.
   const ackErr = await sendEmail({ to: email, ...ackEmail(a), replyTo: notifyTo[0], key: `jtg-contact-${id}-ack` });
   if (ackErr) console.error('contact: acknowledgment failed', id, ackErr);
+
+  // ClickUp + Systeme.io ("<BRANCH> · Contact form"), in the background.
+  await recordActivity({
+    ref: `jtg-contact-${id}`,
+    brand: crmBrand(branch),
+    action: 'contact_form',
+    person: { email, phone, company, ...splitName(name) },
+    details: [
+      ['Team requested', a.branchName], ['Came in through', site ? site.name : 'j-tgroup.com'],
+      ['Interested in', interest], ['Message', message]
+    ].filter(([, v]) => v),
+    page
+  });
 
   return json(request, 200, { ok: true });
 }
