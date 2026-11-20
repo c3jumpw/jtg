@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { select, insert, patch } from '../lib/core.js';
 import { hashToken, sessionCookie, SESSION_TTL_SEC, ensurePerson, isAllowed } from '../lib/auth.js';
+import { siteUrl } from '../lib/site.js';
 
-const SITE_URL = () => (process.env.SITE_URL || 'https://mkc.jtgworkspace.com').replace(/\/$/, '');
 
 function redirect(url, cookie) {
   const headers = { Location: url, 'Cache-Control': 'no-store' };
@@ -13,16 +13,17 @@ function redirect(url, cookie) {
 async function handler(request) {
   if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 });
   const url = new URL(request.url);
+  const SITE = siteUrl(request);
   const raw = url.searchParams.get('t');
-  if (!raw || raw.length > 128) return redirect(`${SITE_URL()}/?e=bad`);
+  if (!raw || raw.length > 128) return redirect(`${SITE}/?e=bad`);
 
   const th = hashToken(raw);
   const rows = await select('core', 'magic_links', `select=email,expires_at,used_at&token_hash=eq.${th}`);
   const ml = rows && rows[0];
-  if (!ml)                                             return redirect(`${SITE_URL()}/?e=badlink`);
-  if (ml.used_at)                                      return redirect(`${SITE_URL()}/?e=used`);
-  if (new Date(ml.expires_at).getTime() < Date.now())  return redirect(`${SITE_URL()}/?e=expired`);
-  if (!(await isAllowed(ml.email)))                    return redirect(`${SITE_URL()}/?e=notallowed`);
+  if (!ml)                                             return redirect(`${SITE}/?e=badlink`);
+  if (ml.used_at)                                      return redirect(`${SITE}/?e=used`);
+  if (new Date(ml.expires_at).getTime() < Date.now())  return redirect(`${SITE}/?e=expired`);
+  if (!(await isAllowed(ml.email)))                    return redirect(`${SITE}/?e=notallowed`);
 
   // Mark used first, so a re-click can't create a second session.
   try { await patch('core', 'magic_links', `token_hash=eq.${th}`, { used_at: new Date().toISOString() }); }
@@ -43,9 +44,9 @@ async function handler(request) {
     });
   } catch (e) {
     console.error('session insert failed', e.message);
-    return redirect(`${SITE_URL()}/?e=server`);
+    return redirect(`${SITE}/?e=server`);
   }
-  return redirect(`${SITE_URL()}/`, sessionCookie(sessionToken));
+  return redirect(`${SITE}/`, sessionCookie(sessionToken));
 }
 
 export default { fetch: handler };

@@ -11,7 +11,8 @@
     toast: null,
     // caches
     reps: null, appointments: null, settings: null, availability: null, // for the active rep
-    inquiries: null, gcal: null, myProfile: null
+    inquiries: null, gcal: null, myProfile: null,
+    changelog: null, _clKind: 'all'
   };
 
   function isSuper() { return state.me && state.me.role === 'super_admin'; }
@@ -37,7 +38,7 @@
   }
   function icon(name) {
     // Simple monogram icons using unicode + CSS classes; no icon library.
-    var map = { dashboard: '\u25c6', reps: '\u2630', availability: '\u25d4', meetings: '\u25a4', bookings: '\u25b1', settings: '\u2699', requests: '\u2709', 'my-profile': '\u25c9', 'my-bookings': '\u25b1', 'my-availability': '\u25d4' };
+    var map = { dashboard: '\u25c6', reps: '\u2630', availability: '\u25d4', meetings: '\u25a4', bookings: '\u25b1', settings: '\u2699', requests: '\u2709', 'my-profile': '\u25c9', 'my-bookings': '\u25b1', 'my-availability': '\u25d4', changelog: '\u2726' };
     return h('span', { class: 'icon' }, map[name] || '•');
   }
 
@@ -112,6 +113,8 @@
         if (isSA && repOnlyRoutes.indexOf(r.route) >= 0) r.route = 'dashboard';
         state.route = r.route; state.routeParams = r.params;
         render(); loadForRoute();
+        // Never let release notes get in the way of the app loading.
+        setTimeout(checkWhatsNew, 350);
       } else {
         renderLogin();
       }
@@ -167,8 +170,8 @@
 
   function sidebar() {
     var isSA = isStaffAdmin();
-    var repLinks = [['my-profile', 'My Profile'], ['my-bookings', 'My Bookings'], ['my-availability', 'My Availability'], ['requests', 'Requests']];
-    var adminLinks = [['dashboard', 'Dashboard'], ['bookings', 'Bookings'], ['requests', 'Requests'], ['reps', 'Team'], ['availability', 'Availability'], ['meetings', 'Meeting types'], ['settings', 'Settings']];
+    var repLinks = [['my-profile', 'My Profile'], ['my-bookings', 'My Bookings'], ['my-availability', 'My Availability'], ['requests', 'Requests'], ['changelog', 'Changelog']];
+    var adminLinks = [['dashboard', 'Dashboard'], ['bookings', 'Bookings'], ['requests', 'Requests'], ['reps', 'Team'], ['availability', 'Availability'], ['meetings', 'Meeting types'], ['settings', 'Settings'], ['changelog', 'Changelog']];
     var links = isSA ? adminLinks : repLinks;
     return h('aside', { class: 'sidebar' }, [
       h('a', { class: 'brand', href: '#/' + (isStaffAdmin() ? 'dashboard' : 'my-profile'), 'aria-label': 'MKC Passport home' }, [
@@ -204,9 +207,9 @@
     // Mobile nav (route switcher)
     var isSA = isStaffAdmin();
     var navRoutes = isSA
-      ? ['dashboard','bookings','requests','reps','availability','meetings','settings']
-      : ['my-profile','my-bookings','my-availability','requests'];
-    var navLabels = { dashboard:'Dashboard', bookings:'Bookings', requests:'Requests', reps:'Team', availability:'Availability', meetings:'Meeting types', settings:'Settings', 'my-profile':'My Profile', 'my-bookings':'My Bookings', 'my-availability':'My Availability' };
+      ? ['dashboard','bookings','requests','reps','availability','meetings','settings','changelog']
+      : ['my-profile','my-bookings','my-availability','requests','changelog'];
+    var navLabels = { dashboard:'Dashboard', bookings:'Bookings', requests:'Requests', reps:'Team', availability:'Availability', meetings:'Meeting types', settings:'Settings', 'my-profile':'My Profile', 'my-bookings':'My Bookings', 'my-availability':'My Availability', changelog:'Changelog' };
     var mn = h('div', { class: 'mobilenav' }, [
       h('span', { style: 'font:800 13px;letter-spacing:.14em;text-transform:uppercase' }, 'MKC'),
       h('select', { onchange: function (e) { nav(e.target.value); } },
@@ -226,6 +229,7 @@
     else if (state.route === 'my-profile') m.appendChild(viewMyProfile());
     else if (state.route === 'my-bookings') m.appendChild(viewMyBookings());
     else if (state.route === 'my-availability') m.appendChild(viewMyAvailability());
+    else if (state.route === 'changelog') m.appendChild(viewChangelog());
     else m.appendChild(h('div', { class: 'empty' }, 'Not found.'));
     wrap.appendChild(m);
     return wrap;
@@ -253,6 +257,7 @@
     if (state.route === 'requests') return loadRequests();
     if (state.route === 'my-profile' || state.route === 'my-availability') return loadMyProfile();
     if (state.route === 'my-bookings') return loadMyBookings();
+    if (state.route === 'changelog') return loadChangelog();
   }
 
   function loadAppointments() {
@@ -1249,6 +1254,246 @@
     // Swap the heading.
     var h1 = wrap.querySelector && wrap.querySelector ? null : null;
     return wrap;
+  }
+
+  /* ---------- CHANGELOG ----------
+   * Every change to this tool, newest first, filtered to the reader's role.
+   * The same entries feed the What's New popup shown after sign-in. */
+
+  var KIND_LABEL = { 'new': 'New', improved: 'Improved', fixed: 'Fixed', security: 'Security', notice: 'Notice' };
+  var ROLE_LABEL = { super_admin: 'Super admin', admin: 'Admin', rep: 'Rep' };
+
+  function fmtDay(iso) {
+    return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+  function fmtMonth(iso) {
+    return new Date(iso).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  }
+  function kindChip(kind) {
+    return h('span', { class: 'cl-kind cl-kind-' + kind }, KIND_LABEL[kind] || kind);
+  }
+  function markChangelogSeen() {
+    return api('/api/changelog?action=seen', { method: 'POST', body: {} }).catch(function () {});
+  }
+
+  function loadChangelog() {
+    state.loading = true; render();
+    api('/api/changelog').then(function (d) {
+      state.changelog = d; state.loading = false; render();
+      markChangelogSeen(); // reading the page counts as catching up
+    }).catch(function (e) { state.loading = false; toast(e.message, 'err'); render(); });
+  }
+
+  function viewChangelog() {
+    var wrap = h('div', { class: 'cl' });
+    var d = state.changelog;
+    var kinds = ['all', 'new', 'improved', 'fixed'];
+    wrap.appendChild(h('div', { class: 'page-head' }, [
+      h('div', {}, [
+        h('h1', {}, 'Changelog'),
+        h('div', { class: 'sub' }, isStaffAdmin()
+          ? 'Every change to MKC Admin, newest first.'
+          : 'Every change to your Passport, newest first.')
+      ]),
+      h('div', { class: 'actions' }, [
+        h('div', { class: 'pill-tabs', role: 'tablist', 'aria-label': 'Filter by type' }, kinds.map(function (k) {
+          return h('button', {
+            class: state._clKind === k ? 'on' : '', role: 'tab', 'aria-selected': state._clKind === k ? 'true' : 'false',
+            onclick: function () { state._clKind = k; render(); }
+          }, k === 'all' ? 'All' : KIND_LABEL[k]);
+        })),
+        d && d.canEdit ? h('button', { class: 'btn btn-primary', onclick: function () { openEntryEditor(null); } }, '+ New entry') : null
+      ])
+    ]));
+
+    if (state.loading || !d) return wrap.appendChild(h('div', { class: 'loading' }, 'Loading…')), wrap;
+
+    if (d.canEdit && d.drafts && d.drafts.length) {
+      wrap.appendChild(h('div', { class: 'card cl-drafts' }, [
+        h('h2', {}, 'Drafts'),
+        h('div', { class: 'sub' }, 'Only super admins can see these until they’re published.'),
+        h('div', {}, d.drafts.map(function (e) { return entryRow(e, d, { draft: true }); }))
+      ]));
+    }
+
+    var list = (d.entries || []).filter(function (e) { return state._clKind === 'all' || e.kind === state._clKind; });
+    if (!list.length) return wrap.appendChild(h('div', { class: 'empty' }, 'Nothing here yet.')), wrap;
+
+    // Group by month so a long history stays scannable.
+    var groups = [], cur = null;
+    list.forEach(function (e) {
+      var m = fmtMonth(e.publishedAt);
+      if (!cur || cur.month !== m) { cur = { month: m, items: [] }; groups.push(cur); }
+      cur.items.push(e);
+    });
+    groups.forEach(function (g) {
+      wrap.appendChild(h('section', { class: 'cl-month' }, [
+        h('h2', { class: 'cl-month-h' }, g.month),
+        h('ol', { class: 'cl-list' }, g.items.map(function (e) { return h('li', {}, entryRow(e, d, {})); }))
+      ]));
+    });
+    return wrap;
+  }
+
+  function entryRow(e, d, opts) {
+    var isNew = !opts.draft && d.lastSeenAt && new Date(e.publishedAt) > new Date(d.lastSeenAt);
+    var scheduled = !opts.draft && new Date(e.publishedAt).getTime() > Date.now();
+    return h('article', { class: 'cl-entry' + (isNew ? ' is-new' : '') }, [
+      h('div', { class: 'cl-date' }, opts.draft ? 'Draft' : fmtDay(e.publishedAt)),
+      h('div', { class: 'cl-body' }, [
+        h('div', { class: 'cl-meta' }, [
+          kindChip(e.kind),
+          isNew ? h('span', { class: 'cl-fresh' }, 'New to you') : null,
+          scheduled ? h('span', { class: 'badge warn' }, 'Scheduled') : null
+        ]),
+        h('h3', {}, e.title),
+        e.body ? h('p', {}, e.body) : null,
+        d.canEdit ? h('div', { class: 'cl-admin' }, [
+          h('span', { class: 'cl-aud' }, 'Shown to: ' + (e.audience || []).map(function (r) { return ROLE_LABEL[r] || r; }).join(', ')),
+          e.ref ? h('span', { class: 'cl-ref' }, e.ref) : null,
+          h('button', { class: 'btn-link', onclick: function () { openEntryEditor(e); } }, 'Edit')
+        ]) : null
+      ])
+    ]);
+  }
+
+  function toLocalInput(iso) {
+    var t = iso ? new Date(iso) : new Date();
+    var off = t.getTimezoneOffset() * 60000;
+    return new Date(t.getTime() - off).toISOString().slice(0, 16);
+  }
+
+  function openEntryEditor(entry) {
+    var isEdit = !!entry;
+    var v = {
+      kind: entry ? entry.kind : 'new',
+      title: entry ? entry.title : '',
+      body: entry ? entry.body : '',
+      audience: entry ? entry.audience.slice() : ['super_admin', 'admin', 'rep'],
+      draft: entry ? !entry.publishedAt : false,
+      when: toLocalInput(entry && entry.publishedAt),
+      ref: entry ? (entry.ref || '') : ''
+    };
+    var whenInput = h('input', { type: 'datetime-local', value: v.when, onchange: function (e) { v.when = e.target.value; } });
+    whenInput.disabled = v.draft;
+
+    var body = h('div', { class: 'form-body' }, [
+      h('div', { class: 'row' }, [
+        h('div', { class: 'field' }, [
+          h('label', {}, 'Type'),
+          h('select', { onchange: function (e) { v.kind = e.target.value; } },
+            Object.keys(KIND_LABEL).map(function (k) { var o = h('option', { value: k }, KIND_LABEL[k]); if (k === v.kind) o.selected = true; return o; }))
+        ]),
+        h('div', { class: 'field' }, [
+          h('label', {}, 'Commit or ticket (optional)'),
+          h('input', { type: 'text', value: v.ref, maxlength: '200', oninput: function (e) { v.ref = e.target.value; } })
+        ])
+      ]),
+      h('div', { class: 'field' }, [
+        h('label', {}, 'Title'),
+        h('input', { type: 'text', value: v.title, maxlength: '140', placeholder: 'What changed, in a few words', oninput: function (e) { v.title = e.target.value; } })
+      ]),
+      h('div', { class: 'field' }, [
+        h('label', {}, 'What it means for them'),
+        (function () {
+          var ta = h('textarea', { rows: '5', maxlength: '4000', oninput: function (e) { v.body = e.target.value; } });
+          ta.value = v.body; return ta;
+        })()
+      ]),
+      h('div', { class: 'field' }, [
+        h('label', {}, 'Who sees it'),
+        h('div', { class: 'cl-roles' }, ['super_admin', 'admin', 'rep'].map(function (r) {
+          var cb = h('input', { type: 'checkbox', onchange: function (e) {
+            if (e.target.checked) { if (v.audience.indexOf(r) < 0) v.audience.push(r); }
+            else v.audience = v.audience.filter(function (x) { return x !== r; });
+          } });
+          cb.checked = v.audience.indexOf(r) >= 0;
+          return h('label', {}, [cb, ROLE_LABEL[r]]);
+        }))
+      ]),
+      h('div', { class: 'row' }, [
+        h('div', { class: 'field' }, [
+          h('label', {}, 'Publish'),
+          h('label', { class: 'cl-check' }, [
+            (function () {
+              var cb = h('input', { type: 'checkbox', onchange: function (e) { v.draft = e.target.checked; whenInput.disabled = v.draft; } });
+              cb.checked = v.draft; return cb;
+            })(),
+            'Keep as a draft'
+          ])
+        ]),
+        h('div', { class: 'field' }, [h('label', {}, 'Publish at'), whenInput])
+      ]),
+      isEdit ? h('div', { style: 'display:flex;justify-content:flex-start' }, h('button', {
+        class: 'btn btn-danger', type: 'button', onclick: function () {
+          if (!confirm('Delete this entry? This can’t be undone.')) return;
+          api('/api/changelog?id=' + entry.id, { method: 'DELETE' })
+            .then(function () { document.querySelectorAll('.modal-back').forEach(function (n) { n.remove(); }); toast('Entry deleted.', 'ok'); loadChangelog(); })
+            .catch(function (e) { toast(e.message, 'err'); });
+        }
+      }, 'Delete entry')) : null
+    ]);
+
+    openModal(isEdit ? 'Edit entry' : 'New changelog entry',
+      'People in the roles you choose will see this in What’s New the next time they sign in.',
+      body, function (close) {
+        var payload = {
+          kind: v.kind, title: v.title, body: v.body, audience: v.audience, ref: v.ref,
+          publishedAt: v.draft ? null : (v.when ? new Date(v.when).toISOString() : new Date().toISOString())
+        };
+        if (isEdit) payload.id = entry.id;
+        api('/api/changelog', { method: isEdit ? 'PATCH' : 'POST', body: payload })
+          .then(function () { close(); toast(isEdit ? 'Entry saved.' : 'Entry added.', 'ok'); loadChangelog(); })
+          .catch(function (e) { toast(e.message, 'err'); });
+      });
+  }
+
+  /* What's New: shown once after sign-in when something has changed for this person's role. */
+  function checkWhatsNew() {
+    if (!state.me || state.route === 'changelog' || document.querySelector('.whatsnew')) return;
+    api('/api/changelog?view=new').then(function (d) {
+      if (d && d.entries && d.entries.length && state.me) showWhatsNew(d);
+    }).catch(function () { /* release notes are never worth an error */ });
+  }
+
+  function showWhatsNew(d) {
+    var shown = d.entries.slice(0, 5);
+    var more = d.total - shown.length;
+    var back = h('div', { class: 'modal-back wn-back' });
+    var gotIt;
+    function close(goToLog) {
+      document.removeEventListener('keydown', onKey);
+      back.remove();
+      markChangelogSeen();
+      if (goToLog) nav('changelog');
+    }
+    function onKey(e) { if (e.key === 'Escape') close(false); }
+    back.addEventListener('click', function (e) { if (e.target === back) close(false); });
+    document.addEventListener('keydown', onKey);
+
+    var first = (state.me.fullName || '').split(' ')[0];
+    var box = h('div', { class: 'modal whatsnew', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'wn-title' }, [
+      h('div', { class: 'wn-head' }, [
+        h('div', { class: 'wn-eyebrow' }, [h('span', { 'aria-hidden': 'true' }, '✦'), ' What’s new']),
+        h('h2', { id: 'wn-title' }, (first ? first + ', here’s' : 'Here’s') + ' what changed since your last visit'),
+        h('div', { class: 'wn-count' }, d.total === 1 ? '1 update for you' : d.total + ' updates for you')
+      ]),
+      h('ol', { class: 'wn-list' }, shown.map(function (e, i) {
+        return h('li', { class: 'wn-item', style: '--i:' + i }, [
+          h('div', { class: 'wn-item-top' }, [kindChip(e.kind), h('span', { class: 'wn-date' }, fmtDay(e.publishedAt))]),
+          h('h3', {}, e.title),
+          e.body ? h('p', {}, e.body) : null
+        ]);
+      })),
+      more > 0 ? h('div', { class: 'wn-more' }, '+ ' + more + ' more in the changelog') : null,
+      h('div', { class: 'modal-actions' }, [
+        h('button', { class: 'btn btn-secondary', onclick: function () { close(true); } }, 'See full changelog'),
+        (gotIt = h('button', { class: 'btn btn-primary', onclick: function () { close(false); } }, 'Got it'))
+      ])
+    ]);
+    back.appendChild(box);
+    document.body.appendChild(back);
+    gotIt.focus();
   }
 
   /* ---------- boot ---------- */

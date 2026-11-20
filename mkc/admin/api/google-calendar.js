@@ -16,7 +16,7 @@ import {
  * to help someone, but cannot connect on their behalf — a calendar grant has
  * to come from the person who owns the calendar. */
 
-const SITE_URL = () => (process.env.SITE_URL || 'https://mkc-passport.jtgworkspace.com').replace(/\/$/, '');
+const SITE_URL = () => (process.env.SITE_URL || 'https://passport.mkcworkspace.com').replace(/\/$/, '');
 const redirectUri = () => `${SITE_URL()}/api/google-calendar?action=callback`;
 
 function landing(msg, ok) {

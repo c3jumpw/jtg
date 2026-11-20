@@ -64,6 +64,13 @@ export function patch(schema, table, filter, changes) {
   });
 }
 
+export function remove(schema, table, filter) {
+  return req(`/rest/v1/${table}?${filter}`, {
+    method: 'DELETE',
+    headers: { 'Content-Profile': schema, 'Accept-Profile': schema, Prefer: 'return=representation' }
+  });
+}
+
 export function select(schema, table, query = '') {
   return req(`/rest/v1/${table}${query ? '?' + query : ''}`, {
     method: 'GET',

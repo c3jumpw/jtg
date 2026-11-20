@@ -2,8 +2,8 @@ import { randomBytes } from 'node:crypto';
 import { insert, json, clean, EMAIL_RE, rateLimited, clientIp, originAllowed, readJson } from '../lib/core.js';
 import { hashToken, isAllowed } from '../lib/auth.js';
 import { magicLinkEmail, sendEmail } from '../lib/emails.js';
+import { siteUrl } from '../lib/site.js';
 
-const SITE_URL = () => (process.env.SITE_URL || 'https://mkc.jtgworkspace.com').replace(/\/$/, '');
 
 async function handler(request) {
   if (!originAllowed(request)) return json(403, { error: 'Not allowed.' });
@@ -21,7 +21,8 @@ async function handler(request) {
   if (!(await isAllowed(email))) return generic;
 
   const raw = randomBytes(24).toString('base64url'); // 32 chars
-  const link = `${SITE_URL()}/api/auth-callback?t=${raw}`;
+  // Link back to the address they asked from, so the cookie lands where they are.
+  const link = `${siteUrl(request)}/api/auth-callback?t=${raw}`;
 
   try {
     await insert('core', 'magic_links', { token_hash: hashToken(raw), email, ip });

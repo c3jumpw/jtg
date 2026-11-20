@@ -1,4 +1,7 @@
-# MKC Admin — mkc.jtgworkspace.com
+# MKC Admin — admin.mkcworkspace.com
+
+Also served at passport.mkcworkspace.com (the rep-facing door). The old
+mkc.jtgworkspace.com and mkc-passport.jtgworkspace.com addresses redirect here.
 
 Internal tool for managing the MKC booking system (and, later, other MKC tools).
 Backed by the MKC-Admin Supabase project (`symbmscaajjmgywbifhv`).
@@ -26,10 +29,27 @@ The link is single-use and expires in 15 minutes.
 | `SUPABASE_SERVICE_ROLE_KEY` | `eyJhbGciOi...` | Server-only, sensitive |
 | `RESEND_API_KEY` | `re_...` | Sends the magic link emails |
 | `FROM_EMAIL` | `MKC Admin <admin@jtgworkspace.com>` | Must be on a domain verified in Resend |
-| `SITE_URL` | `https://mkc.jtgworkspace.com` | Used in the magic link URL |
+| `SITE_URL` | `https://passport.mkcworkspace.com` | Fallback for sign-in links when the request comes from an unknown host (previews). Sign-in links normally return to whichever of our addresses the person used — see `lib/site.js`. Also the base of the Google OAuth redirect URI. |
+| `SITE_HOSTS` | `extra.mkcworkspace.com` | Optional. Extra hostnames allowed in sign-in links, beyond those in `lib/site.js`. |
 | `MKC_ADMIN_EMAILS` | `you@company.com,other@company.com` | **You add this.** Bootstrap admins allowed to sign in. Comma-separated, lowercase. |
 
 Redeploy after changing env vars.
+
+## Changelog and What's New
+
+Every change to this tool is recorded in `core.changelog` (MKC-Admin Supabase project), newest first:
+
+- **Changelog** (sidebar, every role) lists the entries that apply to the reader's role. Super admins see every entry, drafts, who each one is shown to, and can add, edit, schedule or delete entries.
+- **What's New** pops up after sign-in when entries for that person's role were published since they last dismissed it (or since they joined). Dismissing it, or opening the Changelog, records `core.changelog_seen`.
+- `audience` is any of `super_admin`, `admin`, `rep`. `published_at` null = draft; a future date = scheduled.
+- Edits made in the app are written to `core.audit_log` (`entity = 'changelog'`).
+
+**Every change that ships adds an entry.** Write it for the people affected, not as a commit message: what changed and what it means for them, tagged with the roles it applies to and the commit in `ref`. From the app (Changelog → + New entry) or SQL:
+
+```sql
+insert into core.changelog (published_at, kind, title, body, audience, ref)
+values (now(), 'improved', 'Short title', 'What it means for them.', '{super_admin,admin,rep}', '<commit sha>');
+```
 
 ## Modules in v1
 
