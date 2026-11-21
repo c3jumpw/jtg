@@ -1,5 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "redirects": [
+    { "source": "/:path*", "has": [{ "type": "host", "value": "mkc.jtgworkspace.com" }], "destination": "https://admin.mkcworkspace.com/:path*", "permanent": true },
+    { "source": "/:path*", "has": [{ "type": "host", "value": "mkc-passport.jtgworkspace.com" }], "destination": "https://passport.mkcworkspace.com/:path*", "permanent": true }
+  ],
   "headers": [
     {
       "source": "/(.*)",

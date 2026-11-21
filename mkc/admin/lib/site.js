@@ -14,7 +14,8 @@ export const DEFAULT_SITE_URL = 'https://admin.mkcworkspace.com';
 export const KNOWN_HOSTS = [
   'admin.mkcworkspace.com',
   'passport.mkcworkspace.com',
-  // Old addresses, kept until they are redirects everywhere.
+  // Old addresses. vercel.json forwards them to the new ones before any function runs,
+  // so these only matter if that redirect is ever removed.
   'mkc.jtgworkspace.com',
   'mkc-passport.jtgworkspace.com'
 ];

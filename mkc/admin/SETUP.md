@@ -1,7 +1,9 @@
 # MKC Admin — admin.mkcworkspace.com
 
 Also served at passport.mkcworkspace.com (the rep-facing door). The old
-mkc.jtgworkspace.com and mkc-passport.jtgworkspace.com addresses redirect here.
+mkc.jtgworkspace.com and mkc-passport.jtgworkspace.com addresses forward here (308, every
+path, set in `vercel.json`), so sign-in links already sent still work. Sessions are per address,
+so people sign in once at the new one.
 
 Internal tool for managing the MKC booking system (and, later, other MKC tools).
 Backed by the MKC-Admin Supabase project (`symbmscaajjmgywbifhv`).
