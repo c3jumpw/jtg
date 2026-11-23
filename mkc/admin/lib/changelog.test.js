@@ -69,13 +69,14 @@ test('sign-in links return to the address the person used when it is ours', () =
   delete process.env.SITE_URL;
   assert.equal(siteUrl(reqFor('passport.mkcworkspace.com')), 'https://passport.mkcworkspace.com');
   assert.equal(siteUrl(reqFor('admin.mkcworkspace.com')), 'https://admin.mkcworkspace.com');
-  assert.equal(siteUrl(reqFor('mkc-passport.jtgworkspace.com')), 'https://mkc-passport.jtgworkspace.com');
 });
 
 test('a foreign or preview host can never become the link address', () => {
   process.env.SITE_URL = 'https://passport.mkcworkspace.com/';
   assert.equal(siteUrl(reqFor('evil.example.com')), 'https://passport.mkcworkspace.com');
   assert.equal(siteUrl(reqFor('mkc-admin-abc123-c3-jumpw.vercel.app')), 'https://passport.mkcworkspace.com');
+  // Retired domain: no longer ours, so it can't be a link address either.
+  assert.equal(siteUrl(reqFor('mkc.jtgworkspace.com')), 'https://passport.mkcworkspace.com');
   delete process.env.SITE_URL;
   assert.equal(siteUrl(reqFor('evil.example.com')), DEFAULT_SITE_URL);
 });

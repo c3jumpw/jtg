@@ -1,7 +1,7 @@
 /* Which address to put in sign-in links and redirects.
  *
- * The admin answers on several hostnames (admin. and passport.mkcworkspace.com,
- * plus the old jtgworkspace.com names while they redirect). A sign-in link has
+ * The admin answers on two hostnames (admin. and passport.mkcworkspace.com).
+ * A sign-in link has
  * to come back to the hostname the person asked from, or the session cookie is
  * set on one host and the app is opened on another.
  *
@@ -13,12 +13,9 @@ export const DEFAULT_SITE_URL = 'https://admin.mkcworkspace.com';
 
 export const KNOWN_HOSTS = [
   'admin.mkcworkspace.com',
-  'passport.mkcworkspace.com',
-  // Old addresses. vercel.json forwards them to the new ones before any function runs,
-  // so these only matter if that redirect is ever removed.
-  'mkc.jtgworkspace.com',
-  'mkc-passport.jtgworkspace.com'
+  'passport.mkcworkspace.com'
 ];
+// jtgworkspace.com was retired on 2026-11-22; its addresses are no longer ours.
 
 function allowedHosts() {
   const extra = (process.env.SITE_HOSTS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);

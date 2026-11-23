@@ -1,9 +1,7 @@
 # MKC Admin — admin.mkcworkspace.com
 
-Also served at passport.mkcworkspace.com (the rep-facing door). The old
-mkc.jtgworkspace.com and mkc-passport.jtgworkspace.com addresses forward here (308, every
-path, set in `vercel.json`), so sign-in links already sent still work. Sessions are per address,
-so people sign in once at the new one.
+Also served at passport.mkcworkspace.com (the rep-facing door). The old jtgworkspace.com
+addresses were retired on 2026-11-22 and no longer resolve.
 
 Internal tool for managing the MKC booking system (and, later, other MKC tools).
 Backed by the MKC-Admin Supabase project (`symbmscaajjmgywbifhv`).
@@ -30,7 +28,7 @@ The link is single-use and expires in 15 minutes.
 | `SUPABASE_URL` | `https://symbmscaajjmgywbifhv.supabase.co` | MKC-Admin project URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | `eyJhbGciOi...` | Server-only, sensitive |
 | `RESEND_API_KEY` | `re_...` | Sends the magic link emails |
-| `FROM_EMAIL` | `MKC Admin <admin@jtgworkspace.com>` | Must be on a domain verified in Resend |
+| `FROM_EMAIL` | `MKC Admin <admin@mkcworkspace.com>` | Must be on a domain verified in Resend (mkcworkspace.com is; each subdomain needs its own verification) |
 | `SITE_URL` | `https://passport.mkcworkspace.com` | Fallback for sign-in links when the request comes from an unknown host (previews). Sign-in links normally return to whichever of our addresses the person used — see `lib/site.js`. Also the base of the Google OAuth redirect URI. |
 | `SITE_HOSTS` | `extra.mkcworkspace.com` | Optional. Extra hostnames allowed in sign-in links, beyond those in `lib/site.js`. |
 | `MKC_ADMIN_EMAILS` | `you@company.com,other@company.com` | **You add this.** Bootstrap admins allowed to sign in. Comma-separated, lowercase. |
