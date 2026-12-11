@@ -20,7 +20,7 @@
 
 import {
   BRANCHES, EMAIL_RE, clean, oneLine, esc, json, preflight, originAllowed, clientIp, rateLimited,
-  readJson, siteFor, notifyList, mailConfigured, fromAs, sendEmail, siteUrl, shell, row, quote, newId, crmBrand
+  readJson, siteFor, formCheck, notifyList, mailConfigured, fromAs, sendEmail, siteUrl, shell, row, quote, newId, crmBrand
 } from '../lib/mail.js';
 import { recordActivity, splitName } from '../lib/crm.js';
 
@@ -94,6 +94,13 @@ async function handler(request) {
 
   // Honeypot: bots fill every field. Pretend it worked.
   if (typeof body.website === 'string' && body.website.trim()) return json(request, 200, { ok: true });
+
+  // Not from one of our forms in a browser (a script posting straight here): pretend it worked, send nothing.
+  const blocked = formCheck(request, body);
+  if (blocked) {
+    console.warn('contact: blocked', JSON.stringify({ reason: blocked, email: clean(body.email, 200).toLowerCase(), origin: request.headers.get('origin') || '' }));
+    return json(request, 200, { ok: true });
+  }
 
   const site = siteFor(body);
   const name = oneLine(clean(body.name, 120));

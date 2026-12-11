@@ -69,6 +69,31 @@ export function originAllowed(request) {
   return (process.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean).includes(origin);
 }
 
+/**
+ * Did this POST come from one of our forms in a real browser? Returns null if so, or a short reason.
+ *
+ * Browsers always send an Origin header with a POST, and our forms always send `page` (location.href)
+ * plus `site` on the branch sites. Scripts posting straight to the endpoint (Dec 2026: a
+ * subscription-bombing bot signing strangers up to /api/subscribe) send none of that. Callers answer
+ * a blocked request with a normal-looking 200 so the bot learns nothing, and send nothing.
+ */
+export function formCheck(request, body, { requireSite = false } = {}) {
+  const origin = request.headers.get('origin');
+  if (!origin) return 'no-origin';
+  let o, page;
+  try { o = new URL(origin); } catch { return 'bad-origin'; }
+  const ownHost = request.headers.get('host') || new URL(request.url).host;
+  const sameHost = o.host === ownHost;
+  if (!sameHost && !(o.protocol === 'https:' && isTrustedHost(o.host))) return 'bad-origin';
+  try { page = new URL(typeof body.page === 'string' ? body.page : ''); } catch { return 'no-page'; }
+  if (page.host !== o.host) return 'page-mismatch';
+  const site = siteFor(body);
+  if (!site) return requireSite || !sameHost ? 'no-site' : null;
+  const host = new URL(site.url).host;
+  if (![host, `www.${host}`, `jtg-${site.key}.vercel.app`].includes(o.host)) return 'site-mismatch';
+  return null;
+}
+
 /** CORS headers for an allowed cross-site origin; empty for same-site or disallowed requests. */
 export function corsHeaders(request) {
   const origin = request.headers.get('origin');

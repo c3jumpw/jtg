@@ -6,11 +6,14 @@
  *      until a mailing-list tool is connected;
  *   2. a confirmation to the subscriber.
  * Every sign-up is also written to the Vercel runtime logs as one `subscribe:` line.
+ *
+ * Posts that didn't come from a JTG site's form in a browser (lib/mail.js formCheck) are answered
+ * with a normal 200 but nothing is sent or recorded; they're logged as `subscribe: blocked`.
  */
 
 import {
   EMAIL_RE, clean, oneLine, esc, json, preflight, originAllowed, clientIp, rateLimited,
-  readJson, siteFor, notifyList, mailConfigured, fromAs, sendEmail, siteUrl, shell, row, newId, crmBrand
+  readJson, siteFor, formCheck, notifyList, mailConfigured, fromAs, sendEmail, siteUrl, shell, row, newId, crmBrand
 } from '../lib/mail.js';
 import { recordActivity, splitName } from '../lib/crm.js';
 
@@ -70,6 +73,14 @@ async function handler(request) {
   if (error) return error;
   if (typeof body.website === 'string' && body.website.trim()) return json(request, 200, { ok: true });
 
+  // Only sign-ups made on a JTG site's own form, in a browser. Scripts posting straight here (the
+  // Dec 2026 subscription-bombing wave) get a normal-looking reply and nothing is sent or recorded.
+  const blocked = formCheck(request, body, { requireSite: true });
+  if (blocked) {
+    console.warn('subscribe: blocked', JSON.stringify({ reason: blocked, email: clean(body.email, 200).toLowerCase(), origin: request.headers.get('origin') || '' }));
+    return json(request, 200, { ok: true });
+  }
+
   const site = siteFor(body);
   const email = clean(body.email, 200).toLowerCase();
   const name = oneLine(clean(body.name, 120));
@@ -86,6 +97,10 @@ async function handler(request) {
     page: clean(body.page, 300)
   };
   const id = newId();
+  if (rateLimited(`subscribe-email:${email}`, 1, 24 * 60 * 60_000)) {
+    console.warn('subscribe: repeat sign-up skipped', JSON.stringify({ id, list: a.list, email }));
+    return json(request, 200, { ok: true });
+  }
   console.log('subscribe:', JSON.stringify({ id, list: a.list, email, name, interests, page: a.page }));
 
   if (!mailConfigured()) {
